@@ -1,0 +1,202 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setdefaultlanguage{ukrainian}
+\setotherlanguage{english}
+\setmainfont{DejaVu Serif}
+\setsansfont{DejaVu Sans}
+\setmonofont{DejaVu Sans Mono}[Scale=0.85]
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx,booktabs,array,float,caption}
+\usepackage{listings,xcolor}
+\usepackage[hidelinks]{hyperref}
+\lstset{basicstyle=\ttfamily\small,frame=single,breaklines=true,columns=fullflexible,
+        keywordstyle=\color{blue!60!black},commentstyle=\color{gray},language=Python,extendedchars=true,texcl=true}
+\newcommand{\Bp}{\mathcal{B}_+}
+\newcommand{\Bx}{\mathcal{B}_\times}
+\newcommand{\ket}[1]{|#1\rangle}
+\newcommand{\QBER}{\mathrm{QBER}}
+\setlength{\parskip}{4pt}\setlength{\tabcolsep}{4pt}\sloppy
+
+\begin{document}
+\begin{titlepage}
+\centering
+\vspace{0.8cm}
+{\LARGE\bfseries Лаба №3\par}
+\vspace{0.4cm}
+{\Large Дослідження особливостей квантового протоколу\\ встановлення ключа BB84\par}
+\vspace{0.6cm}
+{\large Варіант 2\par}
+\vfill
+\begin{flushright}
+Виконав: Булигін
+\end{flushright}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+\section{Мета роботи}
+Реалізувати BB84 і дослідити компроміс «інформація Єви~— збурення стану» для атак перехоплення та сплутування.
+
+\textbf{Варіант 2:} $b_A = \texttt{011010011010}$,\;
+$\beta_A = \Bx \Bp \Bp \Bx \Bp \Bx \Bp \Bx \Bp \Bx \Bx \Bp$,\;
+$\beta_B = \Bx \Bx \Bp \Bp \Bp \Bx \Bp \Bp \Bx \Bx \Bp \Bx$;\;
+$\delta = 0.25$,\; $q_\text{noise} = 0.03$,\; $p_\text{eve} = 0.5$.
+
+\section{Теоретичні відомості}
+\textbf{BB84.} $\ket{\psi_i} = H^{\beta_{A,i}} X^{b_i}\ket0$ ($\beta=0$~— $\Bp$, $\beta=1$~— $\Bx$). При збігу базисів Боб
+отримує $b_i$, інакше~— випадковий біт. Просіяний ключ $K\sim\mathrm{Bin}(N,1/2)$; частку $\delta$ відкрито порівнюють,
+при $\QBER>11\,\%$ сеанс переривається.
+
+\textbf{Перехоплення–надсилання.} Єва з імовірністю $p_\text{eve}$ вимірює у випадковому базисі й пересилає результат.
+Помилка виникає лише при $\beta_E\ne\beta_A$ (з імовірністю $1/2$), тому $\QBER = p_\text{eve}/4$. Єва знає напевно
+$p_\text{eve}/2$ бітів, вгадує $\tfrac12+\tfrac14 p_\text{eve}$.
+
+\textbf{Атака CNOT} (кубіт Аліси~— керуючий, анцила $\ket0_E$~— цільова):
+$\ket{0}\ket0_E\to\ket{00}$, $\ket{1}\ket0_E\to\ket{11}$, $\ket\pm\ket0_E\to\ket{\Phi^\pm}$.
+У $\Bp$ Єва отримує копію біта, Боб~— правильний біт ($\QBER_+=0$). У $\Bx$ виникає стан Белла,
+$\rho_B=\mathrm{Tr}_E\ket{\Phi^\pm}\!\langle\Phi^\pm|=I/2$, тож $\QBER_\times=1/2$, а результат Єви не залежить від біта.
+При $p_\text{eve}=1$: $\QBER=25\,\%$, Єва вгадує $75\,\%$.
+
+\textbf{Шум} $X$ з імовірністю $q_\text{noise}$ діє лише на $\Bp$ ($X\ket\pm=\pm\ket\pm$), тому
+\[
+\QBER_\text{IR} = \frac{p_\text{eve}}4 + \Bigl(1-\frac{p_\text{eve}}2\Bigr)\frac{q_\text{noise}}2,\qquad
+\QBER_\text{CNOT} = \frac{p_\text{eve}}4 + \frac{q_\text{noise}}2 .
+\]
+
+\section{Реалізація}
+Qiskit 2.6.3 + Aer 0.18.4 (statevector). Кожен раунд~— окрема 1-кубітна схема (2-кубітна для CNOT, рис.~\ref{fig:circ});
+перехоплення реалізовано вимірюванням посеред схеми. Раунди з однаковою конфігурацією виконуються одним запуском
+з відповідною кількістю shots (\texttt{memory=True}). Для аналізу CNOT використано \texttt{Statevector} і \texttt{partial\_trace}.
+Власний код (\texttt{bb84.py}, \texttt{run\_all.py}): схеми раундів, моделі атак і шуму, просіювання, QBER, оцінка $N_{\min}$, експерименти.
+
+\begin{figure}[H]\centering
+\begin{tabular}{cc}
+\includegraphics[height=2.1cm]{../results/variant_2/circ_noeve.png} & \includegraphics[height=2.1cm]{../results/variant_2/circ_noise.png}\\
+(а) без Єви & (б) шум\\[4pt]
+\includegraphics[height=2.4cm]{../results/variant_2/circ_ir.png} & \includegraphics[height=2.8cm]{../results/variant_2/circ_cnot.png}\\
+(в) перехоплення–надсилання & (г) CNOT
+\end{tabular}
+\caption{Схеми одного раунду.}\label{fig:circ}
+\end{figure}
+
+\begin{lstlisting}
+def round_circuit(bit, a_basis, b_basis, attack=None, eve_basis=Z, noise=False):
+    prepare(qc, qa[0], bit, a_basis)            # $X^b$, далі $H$ для $\mathcal{B}_\times$
+    if attack == "ir":
+        measure_in(qc, qa[0], eve_basis, ce[0])  # Єва вимірює
+        if eve_basis == X: qc.h(qa[0])           # і пересилає
+    elif attack == "cnot":
+        qc.cx(qa[0], qe[0])
+    if noise: qc.x(qa[0])
+    measure_in(qc, qa[0], b_basis, cb[0])        # Боб
+    if attack == "cnot": qc.measure(qe[0], ce[0])
+\end{lstlisting}
+
+\section{Завдання 1. Протокол BB84}
+\subsection{а) Без зловмисника}
+$N=2000$: $K=1024$, контрольна вибірка $256$, ключ $768$ бітів, $\QBER=0\,\%$.
+
+\subsection{б) 12-кубітна послідовність варіанта}
+\begin{table}[H]\centering\small
+\begin{tabular}{c|cccc|c|c}
+\hline
+$i$ & $b_{A}$ & $\beta_{A}$ & стан & $\beta_{B}$ & Боб & ключ \\ \hline
+1 & 0 & $\Bx$ & $|+\rangle$ & $\Bx$ & 0 & 0 \\
+2 & 1 & $\Bp$ & $|1\rangle$ & $\Bx$ & 0$^{*}$ & — \\
+3 & 1 & $\Bp$ & $|1\rangle$ & $\Bp$ & 1 & 1 \\
+4 & 0 & $\Bx$ & $|+\rangle$ & $\Bp$ & 0$^{*}$ & — \\
+5 & 1 & $\Bp$ & $|1\rangle$ & $\Bp$ & 1 & 1 (тест) \\
+6 & 0 & $\Bx$ & $|+\rangle$ & $\Bx$ & 0 & 0 \\
+7 & 0 & $\Bp$ & $|0\rangle$ & $\Bp$ & 0 & 0 \\
+8 & 1 & $\Bx$ & $|-\rangle$ & $\Bp$ & 1$^{*}$ & — \\
+9 & 1 & $\Bp$ & $|1\rangle$ & $\Bx$ & 1$^{*}$ & — \\
+10 & 0 & $\Bx$ & $|+\rangle$ & $\Bx$ & 0 & 0 (тест) \\
+11 & 1 & $\Bx$ & $|-\rangle$ & $\Bp$ & 0$^{*}$ & — \\
+12 & 0 & $\Bp$ & $|0\rangle$ & $\Bx$ & 0$^{*}$ & — \\
+\hline
+\end{tabular}
+\caption{$^{*}$~— базиси не збіглися, результат випадковий і відкидається.}\label{tab:12}
+\end{table}
+Просіяний ключ \texttt{011000} ($K=6$), тест~— раунди 5, 10 ($\QBER=0$), фінальний ключ \texttt{0100}.
+
+\subsection{в) Мінімальне $N$ для ключа $L=256$}
+Потрібно $K-\lceil\delta K\rceil\ge 256$, тобто $K\ge K_{\min}=342$, з імовірністю $>0.99$:
+\[
+P_\text{усп}(N)=\sum_{k\ge 342}\binom Nk 2^{-N} > 0.99 .
+\]
+Нормальне наближення дає $N\ge 747.6$; точний розрахунок~— \textbf{$N_{\min}=747$}
+($P_\text{усп}(747)=0.9904$, $P_\text{усп}(746)=0.9895$).
+
+\begin{table}[H]\centering\small
+\begin{tabular}{rccc}\toprule
+$N$ & $P_\text{усп}$ (теорія) & $P_\text{усп}$ (експ., 1000 сеансів) & 95\,\% ДІ \\\midrule
+717 & 0.8979 & 0.898 & [0.879;\ 0.917] \\
+732 & 0.9650 & 0.965 & [0.954;\ 0.976] \\
+746 & 0.9895 & 0.982 & [0.974;\ 0.990] \\
+747 & 0.9904 & 0.985 & [0.977;\ 0.993] \\
+762 & 0.9979 & 0.998 & [0.995;\ 1.001] \\
+777 & 0.9996 & 1.000 & [1.000;\ 1.000] \\
+\bottomrule\end{tabular}
+\caption{Перевірка $N_{\min}$.}\label{tab:N}
+\end{table}
+На $10000$ сеансах при $N=747$: $0.9896$ (ДІ $[0.988;\ 0.992]$)~— узгоджується з теорією.
+\begin{figure}[H]\centering\includegraphics[width=0.65\textwidth]{../results/variant_2/fig_N.png}
+\caption{$P(\text{ключ}\ge 256)$ залежно від $N$.}\label{fig:N}\end{figure}
+
+\section{Завдання 2. Атаки}
+$p_\text{eve}=1$, $100$ сеансів по $N=2000$ (середнє $\pm$ с.в.):
+\begin{center}\small\begin{tabular}{lccc}\toprule
+ & QBER $\Bp$ & QBER $\Bx$ & QBER / Єва вгадала \\\midrule
+перехоплення–надсилання & $24.8 \pm 2.1\,\%$ & $25.2 \pm 1.7\,\%$ & $25.0 \pm 1.4\,\%$ / $74.9 \pm 1.4\,\%$\\
+CNOT & $0.0\,\%$ & $49.8 \pm 2.2\,\%$ & $24.8 \pm 1.2\,\%$ / $75.0 \pm 1.5\,\%$\\\bottomrule
+\end{tabular}\end{center}
+При перехопленні–надсиланні Єва знає напевно $49.9 \pm 1.5\,\%$ бітів.
+
+\textbf{Чисельна перевірка CNOT} (точні вектори станів):
+\begin{center}\small
+\begin{tabular}{cccc}\toprule
+Стан Аліси & після CNOT & $\rho_B$ & $P$(помилка Боба) / $P$(Єва вгадала) \\\midrule
+$\ket0$, $\ket1$ & $\ket{00}$, $\ket{11}$ & $\mathrm{diag}(1,0)$, $\mathrm{diag}(0,1)$ & 0 / 1 \\
+$\ket\pm$ & $\tfrac1{\sqrt2}(\ket{00}\pm\ket{11})$ & $I/2$ & 0.5 / 0.5 \\
+\bottomrule\end{tabular}\end{center}
+Для $\ket\pm$ усі чотири пари (Боб, Єва) рівноймовірні: Боб отримує випадковий біт, Єва не дізнається нічого.
+
+\section{Завдання 3. Шум і виявлення атаки}
+\subsection{а) Параметри варіанта ($q_\text{noise}=0.03$, $p_\text{eve}=0.5$)}
+\begin{center}\small\begin{tabular}{lcccc}\toprule
+Режим & QBER (експ.) & QBER (теорія) & перервано при $N=747$ \\\midrule
+лише шум & $1.50 \pm 0.10\,\%$ & $1.50\,\%$ & $0.0\,\%$\\
+шум + перехоплення–надсилання & $13.59 \pm 0.30\,\%$ & $13.63\,\%$ & $74.4\,\%$\\
+шум + CNOT & $14.07 \pm 0.22\,\%$ & $14.00\,\%$ & $76.8\,\%$\\\bottomrule
+\end{tabular}\end{center}
+QBER~— $20$ сеансів по $N=20000$; частка перерваних~— $1000$ сеансів по $N=747$ (контрольна вибірка $\approx 94$ біти).
+Атака піднімає QBER вище $11\,\%$; решта сеансів пропускає її через розкид оцінки на малій вибірці.
+
+\subsection{б) Залежність від $p_\text{eve}$}
+\begin{figure}[H]\centering\includegraphics[width=\textwidth]{../results/variant_2/fig_qber_peve.png}
+\caption{Ліворуч: QBER$(p_\text{eve})$, теорія й поріг $11\,\%$. Праворуч: частка бітів, вгаданих Євою, і частка, відомих напевно.}
+\label{fig:qber}\end{figure}
+Експеримент ($10$ сеансів по $N=20000$ у точці) збігається з теорією в межах $0.2$\,п.п. Поріг досягається при
+$p^*=\dfrac{0.11-q_\text{noise}/2}{(1-q_\text{noise})/4}\approx 0.39$ (IR) і $p^*=4(0.11-q_\text{noise}/2)\approx 0.38$ (CNOT).
+Непомітно Єва може перехопити $\lesssim 39\,\%$ кубітів і знатиме напевно лише $\approx 20\,\%$ ключа.
+Шум зменшує цей запас, але й ускладнює розрізнення атаки та шуму.
+
+\section{Висновки}
+\begin{enumerate}
+\item Без шуму й Єви $\QBER=0$; для 12 раундів варіанта ключ \texttt{0100}.
+\item Для ключа $\ge 256$ бітів з імовірністю $>99\,\%$ при $\delta=0.25$ потрібно $N_{\min}=747$ кубітів.
+\item Обидві атаки при $p_\text{eve}=1$ дають $\QBER\approx 25\,\%$; CNOT копіює $\Bp$ без помилок, але повністю
+руйнує $\Bx$~— інформація про один базис неминуче збурює інший.
+\item При $q_\text{noise}=0.03$, $p_\text{eve}=0.5$ $\QBER\approx 13.6$--$14\,\%>11\,\%$, ключ відхиляється; межа непомітного перехоплення $p^*\approx 0.39$.
+\end{enumerate}
+
+\section*{Використання ШІ}
+Мовний асистент Claude (Anthropic) використано для генерації початкової версії коду та чернетки звіту.
+
+\section*{Запуск}
+\texttt{pip install -r requirements.txt}; \texttt{python run\_all.py --variant 2} (результати в \texttt{results/variant\_2/});
+звіт: \texttt{cd report \&\& xelatex report.tex}.
+\end{document}
